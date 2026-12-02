@@ -1,0 +1,140 @@
+# 标准参数：时间尺度未压缩，用于对照与正式验收
+# Demo 默认使用 demo.yaml；切换配置：DNSMAS_PROFILE=standard
+
+profile: standard
+seed: 20261110
+
+reference:
+  monitored_root: public
+  trusted_roots: [self, union, intl]
+  reference_top_k: 3
+
+probe:
+  interval_s: 1
+  window_s: 300
+  median_windows: 5
+  ewma_alpha: 0.2
+  sigma_cycles: 30
+  sigma_min: 0.005
+  avail_threshold: 0.95
+  correct_threshold: 1.0
+  p95_threshold_ms: 1000
+  publish_delay_threshold_s: 30
+  query_timeout_s: 2.0
+  evidence_cycle_s: 300
+  report_interval_s: 10
+
+health:
+  weights: {correct: 0.4, avail: 0.3, latency: 0.15, delay: 0.15}
+  latency_norm: {good_ms: 100, bad_ms: 1000}
+  delay_norm: {good_s: 60, bad_s: 3600}
+
+grading:
+  level2_min_reports: 3
+  level2_sigma: 1.0
+  level3_sigma: 2.0
+  level3_health: 0.6
+  level1_sigma: 0.5
+  event_bucket_s: 10
+  verify_window_s: 60
+
+reputation:
+  initial: 0.5
+  tp_delta: 0.01
+  fp_delta: 0.1
+  untrusted: 0.2
+  settle_grace_s: 300
+
+switch:
+  duration_s: 300
+  t0_s: 150
+  k: 0.03
+  tick_s: 1.0
+  success_threshold: 0.999
+  rollback_success_threshold: 0.98
+  rollback_min_weight: 0.02
+  rollback_window_s: 3
+  startup_grace_s: 60
+  level3_confirm_cycles: 5
+  min_samples_per_second: 100
+  recovery_health: 0.9
+  recovery_hold_s: 300
+  cooldown_s: 1800
+  preheat:
+    top_n: 10000
+    qps: 500
+    period_s: 60
+    zipf_s: 1.1
+    hit_rate_threshold: 0.95
+
+recursive:
+  cache_size: 1000000
+  upstream_timeout_s: 2.0
+  switch_query_timeout_s: 0.35
+  event_log_per_second: 5
+  retries: 2
+  health_window_s: 60
+  decision_timeout_ms: 300
+  default_priority: [self, union, intl]
+  sample_verify_interval_s: 10
+  initial_root: public
+
+loadgen:
+  target_ip: 127.0.0.21
+  target_port: 53
+  source_ip: 127.0.0.51
+  qps: 1000
+  duration_s: 0
+  cold_ratio: 0.15
+  top_n: 10000
+  zipf_s: 1.1
+  timeout_s: 1.5
+  window_s: 60.0
+
+federated:
+  feature_dim: 62
+  classes: 4
+  round_s: 60
+  # 探针错峰训练起始时刻，避免同步训练瞬时抢占 CPU。
+  stagger_s: 4.0
+  local_samples: 200
+  epochs: 150
+  learning_rate: 0.05
+  l2: 0.001
+  min_samples: 20
+  fetch_s: 30
+  infer_confidence: 0.6
+
+mockroot:
+  serial_interval_s: 3600
+
+collector:
+  iface: lo
+  prefer_ebpf: true
+  window_s: 60.0
+  pair_timeout_s: 3.0
+  reference_url: http://127.0.0.21:18020/snapshot
+  reference_poll_s: 5.0
+
+scheduler:
+  load_poll_s: 5.0
+  peer_timeout_s: 15.0
+  evidence_crosscheck_s: 600
+  max_events: 200
+
+evidence:
+  cycle_s: 300
+  backup_schedulers: 2
+  crosscheck_s: 600
+  max_records_per_cycle: 5000
+
+control:
+  udp_timeout_ms: 500
+  retries: 3
+  replay_window_s: 5
+  dedup_ttl_s: 30
+  key_epoch: 1
+
+dashboard:
+  refresh_s: 1
+  history_points: 1800

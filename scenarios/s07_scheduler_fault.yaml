@@ -1,0 +1,152 @@
+# S7：调度器集群故障降级
+# 验收点：杀 3/5 仍可决策；全杀后 1s 内降级到 cache/local；切换与解析不中断。
+id: S7
+name: 调度器集群故障降级
+description: 逐步停止调度器，验证并行决策、缓存/本地降级与切换链路独立性。
+timeout_s: 240
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+steps:
+  - name: 预热一次决策缓存
+    action: decision
+    level: 3
+    save_as: s7_d1
+
+  - name: 正常决策来自调度器
+    action: assert
+    timeout_s: 10
+    interval_s: 0.2
+    conditions:
+      - {source: "var:s7_d1", path: source, op: matches, value: "^scheduler:"}
+      - {source: "var:s7_d1", path: target, op: eq, value: self}
+      - {source: "var:s7_d1", path: request_ms, op: le, value: 800}
+
+  - name: 停止 3 个调度器
+    action: kill
+    component: scheduler-sched-1
+
+  - name: 停止 sched-2
+    action: kill
+    component: scheduler-sched-2
+
+  - name: 停止 sched-3
+    action: kill
+    component: scheduler-sched-3
+
+  - name: 剩余 2 个调度器在线
+    action: assert
+    source: dashboard
+    path: schedulers.alive
+    op: eq
+    value: 2
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 少量调度器仍可完成决策
+    action: decision
+    level: 3
+    save_as: s7_d2
+
+  - name: 决策仍来自调度器且时延可控
+    action: assert
+    timeout_s: 10
+    interval_s: 0.2
+    conditions:
+      - {source: "var:s7_d2", path: source, op: matches, value: "^scheduler:"}
+      - {source: "var:s7_d2", path: target, op: eq, value: self}
+      - {source: "var:s7_d2", path: request_ms, op: le, value: 800}
+
+  - name: 停止剩余调度器
+    action: kill
+    component: scheduler-sched-4
+
+  - name: 停止 sched-5
+    action: kill
+    component: scheduler-sched-5
+
+  - name: 调度器全部离线
+    action: assert
+    source: dashboard
+    path: schedulers.alive
+    op: eq
+    value: 0
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 全故障下执行决策
+    action: decision
+    level: 3
+    save_as: s7_d3
+
+  - name: 1s 内降级到 cache/local
+    action: assert
+    timeout_s: 10
+    interval_s: 0.2
+    conditions:
+      - {source: "var:s7_d3", path: source, op: in, value: [cache, local]}
+      - {source: "var:s7_d3", path: degraded, op: eq, value: true}
+      - {source: "var:s7_d3", path: request_ms, op: le, value: 1000}
+      - {source: "var:s7_d3", path: target, op: eq, value: self}
+
+  - name: 调度器全故障下仍可手动切换
+    action: switch
+    target: self
+    reason: s7_manual_without_scheduler
+    expect_started: true
+
+  - name: 切换完成
+    action: assert
+    timeout_s: 55
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 3}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: self}
+
+  - name: 切换期间用户解析不中断
+    action: sleep
+    seconds: 10
+
+  - name: 负载可用率保持 0.99 以上
+    action: assert
+    source: dashboard
+    path: loadgen.availability
+    op: ge
+    value: 0.99
+    timeout_s: 15
+    interval_s: 0.5
+
+  - name: 生成场景标记
+    action: report
+    text: S7 调度器集群故障降级通过
+
+teardown:
+  - name: 恢复 sched-1
+    action: start
+    component: scheduler-sched-1
+
+  - name: 恢复 sched-2
+    action: start
+    component: scheduler-sched-2
+
+  - name: 恢复 sched-3
+    action: start
+    component: scheduler-sched-3
+
+  - name: 恢复 sched-4
+    action: start
+    component: scheduler-sched-4
+
+  - name: 恢复 sched-5
+    action: start
+    component: scheduler-sched-5

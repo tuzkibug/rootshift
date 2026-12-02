@@ -1,0 +1,171 @@
+# DNS 多智能体根服务监测 Demo —— 节点清单
+# 所有节点均运行在同一台 VM 的不同回环 IP 上，用进程与 IP 模拟分布式部署。
+# 127.0.0.0/8 在 Linux 上可直接绑定，无需额外 ip addr add。
+
+roots:
+  - key: public
+    num_id: 1
+    name: R_public
+    ip: 127.0.0.10
+    type: public
+    cred: 0.0
+    dns_port: 53
+    control_port: 18010
+    base_latency_ms: 20
+    base_load: 0.2
+  - key: self
+    num_id: 2
+    name: R_self
+    ip: 127.0.0.11
+    type: self
+    cred: 1.0
+    dns_port: 53
+    control_port: 18011
+    base_latency_ms: 8
+    base_load: 0.3
+  - key: union
+    num_id: 3
+    name: R_union
+    ip: 127.0.0.12
+    type: union
+    cred: 0.8
+    dns_port: 53
+    control_port: 18012
+    base_latency_ms: 45
+    base_load: 0.5
+  - key: intl
+    num_id: 4
+    name: R_intl
+    ip: 127.0.0.13
+    type: intl
+    cred: 0.5
+    dns_port: 53
+    control_port: 18013
+    base_latency_ms: 120
+    base_load: 0.7
+
+probes:
+  - key: probe-1
+    num_id: 11
+    ip: 127.0.0.31
+    region: north
+    region_id: 1
+    operator: telecom
+    operator_id: 1
+  - key: probe-2
+    num_id: 12
+    ip: 127.0.0.32
+    region: north
+    region_id: 1
+    operator: unicom
+    operator_id: 2
+  - key: probe-3
+    num_id: 13
+    ip: 127.0.0.33
+    region: north
+    region_id: 1
+    operator: mobile
+    operator_id: 3
+  - key: probe-4
+    num_id: 14
+    ip: 127.0.0.34
+    region: east
+    region_id: 2
+    operator: telecom
+    operator_id: 1
+  - key: probe-5
+    num_id: 15
+    ip: 127.0.0.35
+    region: east
+    region_id: 2
+    operator: unicom
+    operator_id: 2
+  - key: probe-6
+    num_id: 16
+    ip: 127.0.0.36
+    region: east
+    region_id: 2
+    operator: mobile
+    operator_id: 3
+  - key: probe-7
+    num_id: 17
+    ip: 127.0.0.37
+    region: south
+    region_id: 3
+    operator: telecom
+    operator_id: 1
+  - key: probe-8
+    num_id: 18
+    ip: 127.0.0.38
+    region: south
+    region_id: 3
+    operator: unicom
+    operator_id: 2
+  - key: probe-9
+    num_id: 19
+    ip: 127.0.0.39
+    region: south
+    region_id: 3
+    operator: mobile
+    operator_id: 3
+
+schedulers:
+  - key: sched-1
+    num_id: 21
+    ip: 127.0.0.41
+    udp_port: 19041
+    http_port: 18081
+  - key: sched-2
+    num_id: 22
+    ip: 127.0.0.42
+    udp_port: 19042
+    http_port: 18082
+  - key: sched-3
+    num_id: 23
+    ip: 127.0.0.43
+    udp_port: 19043
+    http_port: 18083
+  - key: sched-4
+    num_id: 24
+    ip: 127.0.0.44
+    udp_port: 19044
+    http_port: 18084
+  - key: sched-5
+    num_id: 25
+    ip: 127.0.0.45
+    udp_port: 19045
+    http_port: 18085
+
+recursive:
+  key: rec-agent
+  num_id: 31
+  ip: 127.0.0.21
+  dns_port: 53
+  control_port: 19031
+  http_port: 18020
+
+collector:
+  key: collector
+  num_id: 32
+  ip: 127.0.0.21
+  http_port: 18060
+
+probe_api:
+  ip: 127.0.0.31
+  http_port: 18030
+
+unbound:
+  key: unbound
+  num_id: 34
+  ip: 127.0.0.22
+  dns_port: 53
+
+loadgen:
+  key: loadgen
+  num_id: 35
+  ip: 127.0.0.51
+  http_port: 18070
+
+dashboard:
+  host: 0.0.0.0
+  port: 8080

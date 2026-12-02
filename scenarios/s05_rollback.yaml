@@ -1,0 +1,75 @@
+# S5：切换目标故障回滚
+# 验收点：目标根成功率跌破阈值后数秒内回滚；用户解析不中断。
+# 回滚判定使用最近 3 秒累计成功窗口并设最小样本门槛，切换早期目标根
+# 权重低、每秒仅数个样本，从注入到攒够样本通常需 2–3 秒。
+id: S5
+name: 切换目标故障回滚
+description: 手动切向 self 后立即打挂 self，验证目标根逐秒成功桶与快速回滚。
+timeout_s: 240
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+      - {source: dashboard, path: "roots[key=self].health", op: gt, value: 0.8}
+
+steps:
+  - name: 手动切换 public → self
+    action: switch
+    target: self
+    reason: s5_manual_switch
+    expect_started: true
+
+  - name: 确认进入渐变切换
+    action: assert
+    source: dashboard
+    path: recursive.switch.state
+    op: eq
+    value: 2
+    timeout_s: 6
+    interval_s: 0.2
+
+  - name: 等待 5s 让目标根形成成功桶
+    action: sleep
+    seconds: 5
+
+  - name: 打挂目标根 self
+    action: inject
+    root: self
+    kind: drop
+    params: {prob: 1.0}
+
+  - name: 3.5s 内回滚且原因正确
+    action: assert
+    timeout_s: 10
+    interval_s: 0.2
+    max_duration_ms: 3500
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 4}
+      - {source: dashboard, path: recursive.switch.stats.rollbacks, op: ge, value: 1}
+      - {source: dashboard, path: recursive.switch.last_result.reason, op: eq, value: target_success_below_threshold}
+
+  - name: 回滚后用户解析保持可用
+    action: assert
+    source: dashboard
+    path: loadgen.availability
+    op: ge
+    value: 0.99
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 生成场景标记
+    action: report
+    text: S5 切换目标故障回滚通过
+
+teardown:
+  - name: 恢复 self 与 public
+    action: recover
+    roots: [self, public]

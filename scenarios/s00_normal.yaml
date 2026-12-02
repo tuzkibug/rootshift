@@ -1,0 +1,86 @@
+# S0：正常基线监测
+# 验收点：连续运行无Ⅲ级告警；健康度保持高位；负载成功率稳定；存证周期持续增长。
+id: S0
+name: 正常基线监测
+description: 无故障注入，验证健康基线、负载可用率与存证心跳稳定。
+timeout_s: 240
+
+setup:
+  - name: 等待核心组件与公共根就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+steps:
+  - name: 等待负载与基线稳定
+    action: sleep
+    seconds: 35
+
+  - name: 健康度不低于 0.90
+    action: assert_history
+    source: history
+    path: health
+    aggregate: min
+    op: ge
+    value: 0.90
+    window_s: 30
+    min_points: 20
+    timeout_s: 15
+
+  - name: 无Ⅲ级告警（窗口内最高等级 ≤ Ⅱ级）
+    action: assert_history
+    source: history
+    path: level
+    aggregate: max
+    op: le
+    value: 2
+    window_s: 30
+    min_points: 20
+    timeout_s: 15
+
+  - name: 负载可用率不低于 0.99
+    action: assert_history
+    source: history
+    path: loadgen_availability
+    aggregate: min
+    op: ge
+    value: 0.99
+    window_s: 30
+    min_points: 20
+    timeout_s: 20
+
+  - name: 记录当前存证周期
+    action: capture
+    source: recursive_evidence
+    path: cycle
+    save_as: s0_cycle
+
+  - name: 等待两个存证周期
+    action: sleep
+    seconds: 22
+
+  - name: 存证周期持续增长
+    action: assert
+    source: recursive_evidence
+    path: cycle
+    op: gt
+    value_from: s0_cycle
+    timeout_s: 15
+
+  - name: 切换状态保持正常
+    action: assert
+    source: dashboard
+    path: recursive.switch.state
+    op: eq
+    value: 0
+    timeout_s: 10
+
+  - name: 生成场景标记
+    action: report
+    text: S0 正常基线通过

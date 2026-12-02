@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RootShift — DNS 根服务多智能体监测与自主切换</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div id="app" class="viz-root">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">RS</div>
+      <div>
+        <h1>RootShift · 根服务多智能体监测与自主切换</h1>
+        <p class="subtitle">探针 × 9 · 调度器 × 5 · 模拟根 × 4 · 递归智能体 × 1</p>
+      </div>
+    </div>
+
+    <div id="statusChip" class="status-chip status-good" role="status" aria-live="polite">
+      <span class="status-icon" aria-hidden="true">●</span>
+      <span id="statusText">启动中</span>
+      <span id="statusDetail" class="status-detail"></span>
+    </div>
+
+    <div class="header-meta">
+      <div><span class="meta-label">配置</span><span id="profile" class="meta-value">demo</span></div>
+      <div><span class="meta-label">当前根</span><span id="currentRoot" class="meta-value">—</span></div>
+      <div><span class="meta-label">时间</span><span id="clock" class="meta-value mono">--:--:--</span></div>
+    </div>
+  </header>
+
+  <div class="toolbar" role="toolbar" aria-label="演示控制">
+    <div class="tool-group">
+      <label for="rootSelect" class="sr-only">选择根</label>
+      <select id="rootSelect" aria-label="选择根">
+        <option value="public">公共根 R_public</option>
+        <option value="self">自建根 R_self</option>
+        <option value="union">联盟根 R_union</option>
+        <option value="intl">国际根 R_intl</option>
+      </select>
+      <label for="faultSelect" class="sr-only">故障类型</label>
+      <select id="faultSelect" aria-label="故障类型">
+        <option value="drop">丢包 60%</option>
+        <option value="delay">时延 +1500ms</option>
+        <option value="servfail">SERVFAIL 60%</option>
+        <option value="corrupt">NS/glue 篡改</option>
+        <option value="serial">SOA 序列号停滞</option>
+        <option value="load">负载拉满</option>
+      </select>
+      <button id="faultBtn" class="btn btn-warn" type="button">注入故障</button>
+      <button id="recoverBtn" class="btn" type="button">恢复该根</button>
+      <button id="s1Btn" class="btn btn-danger" type="button">一键 S1 断服</button>
+    </div>
+    <div class="tool-group">
+      <button id="switchBtn" class="btn" type="button">手动切换 → R_self</button>
+      <button id="preheatBtn" class="btn" type="button">执行预热</button>
+      <button id="tamperBtn" class="btn" type="button">篡改存证</button>
+      <button id="poisonBtn" class="btn" type="button">联邦投毒 probe-9</button>
+      <button id="maliciousBtn" class="btn" type="button">伪造告警 probe-9</button>
+      <button id="paramsBtn" class="btn btn-ghost" type="button">参数对照</button>
+    </div>
+    <div class="tool-group tool-right">
+      <span id="liveFlag" class="live-flag"><span class="live-dot" aria-hidden="true"></span><span id="liveText">实时</span></span>
+      <button id="loadgenBtn" class="btn btn-ghost" type="button">暂停负载</button>
+    </div>
+  </div>
+
+  <main class="dashboard-grid">
+    <section class="card roots-card" aria-labelledby="rootsTitle">
+      <div class="card-head">
+        <h2 id="rootsTitle">根服务健康</h2>
+        <span class="hint">每 1s 汇总探针中位数 · 徽标标记当前根/切换目标</span>
+      </div>
+      <div id="rootCards" class="root-grid"></div>
+    </section>
+
+    <section class="card health-card" aria-labelledby="healthTitle">
+      <div class="card-head">
+        <h2 id="healthTitle">融合健康 vs EWMA 基线（±2σ）</h2>
+        <span id="healthMeta" class="hint"></span>
+      </div>
+      <div id="healthChart" class="chart chart-health" role="img" aria-label="融合健康与基线时间曲线"></div>
+      <details class="table-view">
+        <summary>表格视图（最近 10 个采样点）</summary>
+        <div class="table-scroll"><table id="healthTable"></table></div>
+      </details>
+    </section>
+
+    <section class="card switch-card" aria-labelledby="switchTitle">
+      <div class="card-head">
+        <h2 id="switchTitle">Sigmoid 平滑切换</h2>
+        <span id="switchMeta" class="hint">权重端点归一化 · 逐秒回滚判据</span>
+      </div>
+      <div class="chart chart-weights" role="img" aria-label="原根与目标根切换权重"></div>
+      <div class="chart chart-seconds" role="img" aria-label="切换期间目标根与整体逐秒成功率"></div>
+      <details class="table-view">
+        <summary>表格视图（逐秒成功率）</summary>
+        <div class="table-scroll"><table id="switchTable"></table></div>
+      </details>
+    </section>
+
+    <section class="card decision-card" aria-labelledby="decisionTitle">
+      <div class="card-head">
+        <h2 id="decisionTitle">可信根多属性决策</h2>
+        <span id="decisionMeta" class="hint"></span>
+      </div>
+      <div class="decision-summary" id="decisionSummary"></div>
+      <div class="table-scroll decision-table-wrap"><table id="decisionTable"></table></div>
+      <p class="formula">Score = 0.4·Norm_Latency + 0.25·Norm_Load + 0.2·Norm_Avail + 0.15·Cred</p>
+    </section>
+
+    <section class="card recursive-card" aria-labelledby="recursiveTitle">
+      <div class="card-head">
+        <h2 id="recursiveTitle">递归侧与采集对照</h2>
+        <span id="recursiveMeta" class="hint"></span>
+      </div>
+      <div id="kpiGrid" class="kpi-grid"></div>
+      <div id="collectorCompare" class="note-block"></div>
+      <div id="preheatBlock" class="note-block"></div>
+    </section>
+
+    <section class="card topology-card" aria-labelledby="topologyTitle">
+      <div class="card-head">
+        <h2 id="topologyTitle">多智能体拓扑</h2>
+        <span id="topologyMeta" class="hint"></span>
+      </div>
+      <div id="topology" class="topology"></div>
+      <div class="topology-legend">
+        <span><i class="dot dot-good"></i>正常</span>
+        <span><i class="dot dot-warning"></i>告警</span>
+        <span><i class="dot dot-critical"></i>故障</span>
+        <span><i class="dot dot-muted"></i>离线</span>
+      </div>
+    </section>
+
+    <section class="card evidence-card" aria-labelledby="evidenceTitle">
+      <div class="card-head">
+        <h2 id="evidenceTitle">Merkle 存证与交叉比对</h2>
+        <span id="evidenceMeta" class="hint"></span>
+      </div>
+      <div id="evidenceAlert" class="alert-line" hidden></div>
+      <div class="table-scroll"><table id="evidenceTable"></table></div>
+    </section>
+
+    <section class="card fed-card" aria-labelledby="fedTitle">
+      <div class="card-head">
+        <h2 id="fedTitle">联邦学习 FedAvg</h2>
+        <span id="fedMeta" class="hint"></span>
+      </div>
+      <div class="fed-hero">
+        <div>
+          <div class="stat-label">全局验证准确率</div>
+          <div id="fedAccuracy" class="hero-value">—</div>
+          <div id="fedDelta" class="stat-delta"></div>
+        </div>
+        <div class="fed-side">
+          <div><span class="meta-label">轮次</span><span id="fedRound" class="meta-value">—</span></div>
+          <div><span class="meta-label">参与节点</span><span id="fedParticipants" class="meta-value">—</span></div>
+          <div><span class="meta-label">待聚合</span><span id="fedPending" class="meta-value">—</span></div>
+        </div>
+      </div>
+      <div class="table-scroll fed-table-wrap"><table id="fedTable"></table></div>
+    </section>
+
+    <section class="card events-card" aria-labelledby="eventsTitle">
+      <div class="card-head">
+        <h2 id="eventsTitle">事件与动作</h2>
+        <span id="eventsMeta" class="hint"></span>
+      </div>
+      <div id="eventList" class="event-list"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>公式、权重与判定逻辑未变；仅时间与规模按演示参数压缩。</span>
+    <span id="footerHealth" class="mono"></span>
+    <span>控制面：UDP + Protobuf + HMAC-SHA256 ≤128B · 批量模型/证据：HTTP</span>
+  </footer>
+</div>
+
+<dialog id="paramsDialog" class="params-dialog">
+  <div class="dialog-head">
+    <h2>标准参数 / 演示参数对照</h2>
+    <button id="paramsClose" class="btn btn-ghost" type="button">关闭</button>
+  </div>
+  <div class="table-scroll"><table id="paramsTable"></table></div>
+  <p class="hint">演示参数只压缩时间与规模；评分公式、Sigmoid 形式、回滚阈值与决策权重保持不变。</p>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="/third_party/echarts.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

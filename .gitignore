@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# 本地密钥与凭据
+config/keys.*.yaml
+!config/keys.example.yaml
+.env
+.env.*
+*.pem
+*.key
+**/id_ed25519*
+scripts/vm/
+
+# 生成代码与运行产物
+src/proto/agent_pb2.py
+var/*
+!var/.gitkeep
+*.tar.gz
+*.log
+
+# 内部材料（不进入公开仓库）
+*.docx
+approved/
+docs/*追踪矩阵*.md
+docs/*实施计划*.md
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

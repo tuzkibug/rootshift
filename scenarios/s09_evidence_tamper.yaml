@@ -1,0 +1,147 @@
+# S9：存证篡改检测
+# 验收点：连续 3 个周期篡改同一 (node, cycle) 根哈希；调度器逐次冻结；旧根保留不被覆盖。
+id: S9
+name: 存证篡改检测
+description: 每周期篡改递归存证文件并重发不同 Merkle 根，验证调度器冻结与根哈希留痕。
+timeout_s: 200
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+  - name: 等待首个未篡改存证周期
+    action: assert
+    timeout_s: 35
+    interval_s: 0.5
+    conditions:
+      - {source: recursive_evidence, path: cycle, op: ge, value: 1}
+      - {source: recursive_evidence, path: last.tampered, op: eq, value: false}
+
+steps:
+  - name: 第 1 次篡改最新周期
+    action: tamper
+    save_as: s9_t1
+
+  - name: 调度器冻结第 1 个冲突根
+    action: assert
+    timeout_s: 12
+    interval_s: 0.2
+    conditions:
+      - {source: recursive_evidence, path: last.tampered, op: eq, value: true}
+      - {source: scheduler:sched-1, path: evidence.frozen_count, op: ge, value: 1}
+
+  - name: 记录第 1 次篡改的周期与新根
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].cycle"
+    save_as: s9_t1_cycle
+
+  - name: 记录第 1 次篡改的新根哈希
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].new_root"
+    save_as: s9_t1_root
+
+  - name: 冻结记录与篡改记录一致
+    action: assert
+    timeout_s: 8
+    interval_s: 0.2
+    conditions:
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].cycle", op: eq, value_from: s9_t1_cycle}
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].new_root", op: eq, value_from: s9_t1_root}
+      - {source: recursive_evidence, path: last.tampered_root_hash, op: eq, value_from: s9_t1_root}
+
+  - name: 等待下一存证周期
+    action: assert
+    source: recursive_evidence
+    path: last.tampered
+    op: eq
+    value: false
+    timeout_s: 30
+    interval_s: 0.5
+
+  - name: 第 2 次篡改最新周期
+    action: tamper
+    save_as: s9_t2
+
+  - name: 调度器冻结第 2 个冲突根
+    action: assert
+    timeout_s: 12
+    interval_s: 0.2
+    conditions:
+      - {source: recursive_evidence, path: last.tampered, op: eq, value: true}
+      - {source: scheduler:sched-1, path: evidence.frozen_count, op: ge, value: 2}
+
+  - name: 记录第 2 次篡改的周期与新根
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].cycle"
+    save_as: s9_t2_cycle
+
+  - name: 记录第 2 次篡改的新根哈希
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].new_root"
+    save_as: s9_t2_root
+
+  - name: 第 2 条冻结记录一致
+    action: assert
+    timeout_s: 8
+    interval_s: 0.2
+    conditions:
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].cycle", op: eq, value_from: s9_t2_cycle}
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].new_root", op: eq, value_from: s9_t2_root}
+
+  - name: 等待下一存证周期
+    action: assert
+    source: recursive_evidence
+    path: last.tampered
+    op: eq
+    value: false
+    timeout_s: 30
+    interval_s: 0.5
+
+  - name: 第 3 次篡改最新周期
+    action: tamper
+    save_as: s9_t3
+
+  - name: 调度器冻结第 3 个冲突根
+    action: assert
+    timeout_s: 12
+    interval_s: 0.2
+    conditions:
+      - {source: recursive_evidence, path: last.tampered, op: eq, value: true}
+      - {source: scheduler:sched-1, path: evidence.frozen_count, op: ge, value: 3}
+
+  - name: 记录第 3 次篡改的周期与新根
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].cycle"
+    save_as: s9_t3_cycle
+
+  - name: 记录第 3 次篡改的新根哈希
+    action: capture
+    source: recursive_evidence
+    path: "tampers[-1].new_root"
+    save_as: s9_t3_root
+
+  - name: 第 3 条冻结记录一致
+    action: assert
+    timeout_s: 8
+    interval_s: 0.2
+    conditions:
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].cycle", op: eq, value_from: s9_t3_cycle}
+      - {source: scheduler:sched-1, path: "evidence.frozen[-1].new_root", op: eq, value_from: s9_t3_root}
+      - {source: recursive_evidence, path: "tampers[-1].cycle", op: eq, value_from: s9_t3_cycle}
+
+  - name: 生成场景标记
+    action: report
+    text: S9 存证篡改检测通过

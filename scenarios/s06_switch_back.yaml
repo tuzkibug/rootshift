@@ -1,0 +1,91 @@
+# S6：故障恢复回切
+# 验收点：冷却期拒绝手动切换；原根恢复并保持 30s 后自动回切；回切完成状态归零。
+id: S6
+name: 故障恢复自动回切
+description: public 故障切到 self，恢复 public 后验证冷却期拒绝与 30s 保持回切。
+timeout_s: 260
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+      - {source: dashboard, path: "roots[key=self].health", op: gt, value: 0.8}
+
+steps:
+  - name: 注入 public 故障触发自动切换
+    action: inject
+    faults:
+      - {root: public, kind: drop, params: {prob: 0.6}}
+      - {root: public, kind: delay, params: {ms: 1500}}
+      - {root: public, kind: corrupt, params: {tlds: [test, demo], records: [ns, glue]}}
+
+  - name: 自动切换到 self
+    action: assert
+    timeout_s: 60
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 3}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: self}
+
+  - name: 恢复 public
+    action: recover
+    root: public
+
+  - name: 冷却期内手动切 union 被拒绝
+    action: switch
+    target: union
+    reason: s6_cooldown_probe
+    expect_status: [409]
+    save_as: s6_reject
+
+  - name: 确认冷却期拒绝且仍在 self
+    action: assert
+    timeout_s: 8
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 3}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.cooldown_remaining_s, op: gt, value: 0}
+      - {source: dashboard, path: recursive.switch.stats.cooldown_rejected, op: ge, value: 1}
+
+  - name: 原根恢复保持 30s 后触发回切
+    action: assert
+    source: dashboard
+    path: recursive.switch.stats.switch_backs
+    op: ge
+    value: 1
+    timeout_s: 75
+    interval_s: 1.0
+
+  - name: 回切完成并回到 public
+    action: assert
+    timeout_s: 60
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 0}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: public}
+
+  - name: 回切后负载保持可用
+    action: assert
+    source: dashboard
+    path: loadgen.availability
+    op: ge
+    value: 0.99
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 生成场景标记
+    action: report
+    text: S6 故障恢复自动回切通过
+
+teardown:
+  - name: 恢复 public
+    action: recover
+    root: public

@@ -1,0 +1,73 @@
+# S1：公共根断服/高丢包自动切换
+# 验收点：5～8s 内进入Ⅲ级；决策目标 R_self；30s 完成；切换期用户成功率保持高位。
+id: S1
+name: 公共根断服自动切换
+description: 对 public 注入丢包、时延与区域错误，验证Ⅲ级研判、R_self 决策与 30s Sigmoid 切换。
+timeout_s: 240
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+steps:
+  - name: 注入丢包、时延与 test/demo 区域错误
+    action: inject
+    faults:
+      - {root: public, kind: drop, params: {prob: 0.6}}
+      - {root: public, kind: delay, params: {ms: 1500}}
+      - {root: public, kind: corrupt, params: {tlds: [test, demo], records: [ns, glue]}}
+
+  - name: 10s 内进入Ⅲ级
+    action: assert
+    source: dashboard
+    path: recursive.judge.level
+    op: ge
+    value: 3
+    timeout_s: 15
+    max_duration_ms: 10000
+    interval_s: 0.2
+
+  - name: 决策选择 R_self 并开始切换
+    action: assert
+    timeout_s: 15
+    interval_s: 0.2
+    conditions:
+      - {source: dashboard, path: recursive.switch.target_root, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.state, op: in, value: [2, 3]}
+
+  - name: 30s 内完成切换且目标根成功率 ≥0.999
+    action: assert
+    timeout_s: 50
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 3}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.last_result.target, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.last_result.success, op: ge, value: 0.999}
+      - {source: dashboard, path: recursive.switch.stats.switches, op: ge, value: 1}
+
+  - name: 切换完成后负载可用率恢复至 0.99 以上
+    action: assert
+    source: dashboard
+    path: loadgen.availability
+    op: ge
+    value: 0.99
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 生成场景标记
+    action: report
+    text: S1 公共根断服自动切换通过
+
+teardown:
+  - name: 恢复 public
+    action: recover
+    root: public

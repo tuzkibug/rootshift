@@ -1,0 +1,16 @@
+# 本地密钥模板，仅用于说明字段结构，不能直接用于运行。
+#
+# 首次运行前执行：
+#   python3 scripts/gen_demo_keys.py
+#
+# 脚本会生成 config/keys.local.yaml（已被 .gitignore 忽略），
+# 其中包含随机生成的演示密钥。请勿把 keys.local.yaml 提交到仓库。
+
+control:
+  master_key: "CHANGE_ME_RUN_scripts/gen_demo_keys.py"
+  evidence_key: "CHANGE_ME_RUN_scripts/gen_demo_keys.py"
+  epoch: 1
+  rotate_hours: 24
+
+mockroot:
+  control_token: "CHANGE_ME_RUN_scripts/gen_demo_keys.py"

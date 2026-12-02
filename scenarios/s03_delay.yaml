@@ -1,0 +1,59 @@
+# S3：根区发布延迟
+# 验收点：序列号停滞导致 delay_pub_s>30、fault_type=4；仅告警不误触发切换。
+id: S3
+name: 根区发布延迟
+description: 冻结 public 的 SOA 序列号，验证发布延迟指标与故障类型判定，不误切换。
+timeout_s: 240
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+  - name: 等待序列号跟踪器就绪
+    action: assert
+    source: "probe:probe-1"
+    path: "roots[root=public].delay_pub_s"
+    op: ge
+    value: 0
+    timeout_s: 20
+    interval_s: 1.0
+
+steps:
+  - name: 冻结 public 的 SOA 序列号
+    action: inject
+    root: public
+    kind: serial
+    params: {stall: true}
+
+  - name: 可信根发布新序列号
+    action: inject
+    faults:
+      - {root: self, kind: serial, params: {advance: 1}}
+      - {root: union, kind: serial, params: {advance: 1}}
+
+  - name: 发布延迟超过 30s 且故障类型为 delay
+    action: assert
+    timeout_s: 85
+    interval_s: 1.0
+    conditions:
+      - {source: dashboard, path: "roots[key=public].delay_pub_s", op: ge, value: 30}
+      - {source: dashboard, path: "roots[key=public].fault_type", op: eq, value: 4}
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 0}
+      - {source: dashboard, path: recursive.judge.level, op: le, value: 2}
+
+  - name: 生成场景标记
+    action: report
+    text: S3 根区发布延迟通过
+
+teardown:
+  - name: 恢复 public、self、union 序列号自增
+    action: recover
+    roots: [public, self, union]

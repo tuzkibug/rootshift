@@ -1,0 +1,11 @@
+# RootShift 以仓库根目录直接运行，不通过 pip 打包安装。
+# 本文件仅用于统一测试与静态检查工具配置。
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

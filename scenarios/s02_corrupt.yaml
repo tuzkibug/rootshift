@@ -1,0 +1,77 @@
+# S2：根区数据篡改
+# 验收点：正确率下降被识别为Ⅲ级；自动决策到 R_self 并完成切换。
+id: S2
+name: 根区数据篡改
+description: 篡改 public 全部 TLD 的 NS 与 glue，验证 Correct 指标、Ⅲ级研判与自动切换。
+timeout_s: 200
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+  - name: 等待探针建立标准答案基准
+    action: assert
+    source: "probe:probe-1"
+    path: "roots[root=public].correct_ready"
+    op: eq
+    value: true
+    timeout_s: 40
+    interval_s: 1.0
+
+steps:
+  - name: 篡改全部 TLD 的 NS 与 glue
+    action: inject
+    faults:
+      - {root: public, kind: corrupt, params: {tlds: [test, demo, example, lab, mock, internal], records: [ns, glue]}}
+
+  - name: public 正确率跌破 0.95
+    action: assert
+    source: dashboard
+    path: "roots[key=public].correct"
+    op: lt
+    value: 0.95
+    timeout_s: 25
+    interval_s: 0.5
+
+  - name: 研判进入Ⅲ级
+    action: assert
+    source: dashboard
+    path: recursive.judge.level
+    op: ge
+    value: 3
+    timeout_s: 20
+    interval_s: 0.5
+
+  - name: 决策选择 R_self
+    action: assert
+    timeout_s: 15
+    interval_s: 0.2
+    conditions:
+      - {source: dashboard, path: recursive.switch.target_root, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.state, op: in, value: [2, 3]}
+
+  - name: 完成切换
+    action: assert
+    timeout_s: 50
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 3}
+      - {source: dashboard, path: recursive.switch.current_root, op: eq, value: self}
+      - {source: dashboard, path: recursive.switch.stats.switches, op: ge, value: 1}
+
+  - name: 生成场景标记
+    action: report
+    text: S2 根区数据篡改通过
+
+teardown:
+  - name: 恢复 public
+    action: recover
+    root: public

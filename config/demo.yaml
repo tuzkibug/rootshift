@@ -1,0 +1,163 @@
+# Demo 加速参数：在保留算法结构的前提下压缩时间尺度
+# 正式参数见 standard.yaml；看板会标注“演示值/标准值”。
+
+profile: demo
+seed: 20261110
+
+reference:
+  monitored_root: public          # 默认监测的当前根
+  trusted_roots: [self, union, intl]
+  reference_top_k: 3
+
+probe:
+  interval_s: 0.5          # 演示加速：18 步完整正确性周期约 9s；标准参数为 1s
+  window_s: 10
+  median_windows: 5
+  ewma_alpha: 0.2
+  sigma_cycles: 10
+  # 健康测量噪声约 1%–2%；σ 下限若取 0.005，正常波动就会超过 -2σ 被判Ⅲ级。
+  # Demo 的 10s 窗口与 600 QPS 噪声大于标准参数环境，取 0.02。
+  sigma_min: 0.02
+  avail_threshold: 0.95
+  correct_threshold: 1.0
+  p95_threshold_ms: 1000
+  publish_delay_threshold_s: 30
+  query_timeout_s: 1.0
+  evidence_cycle_s: 10
+  report_interval_s: 1
+
+health:
+  weights: {correct: 0.4, avail: 0.3, latency: 0.15, delay: 0.15}
+  latency_norm: {good_ms: 100, bad_ms: 1000}
+  delay_norm: {good_s: 60, bad_s: 3600}
+
+grading:
+  level2_min_reports: 3
+  level2_sigma: 1.0
+  level3_sigma: 2.0
+  level3_health: 0.6
+  level1_sigma: 0.5
+  event_bucket_s: 10
+  verify_window_s: 20
+
+reputation:
+  initial: 0.5
+  tp_delta: 0.01
+  fp_delta: 0.1
+  untrusted: 0.2
+  # 调度器启动宽限：期间未确认事件不扣 FP，避免启动期视图不完整
+  # 把正常探针误降到不可信。需覆盖探针启动与首个验证窗口。
+  settle_grace_s: 90
+
+switch:
+  duration_s: 30
+  t0_s: 15
+  k: 0.3
+  tick_s: 0.1
+  success_threshold: 0.999        # 切换完成后的验收口径
+  # 回滚保护阈值低于验收口径：切换早期每秒仅百余个目标根样本，
+  # 单次失败即跌破 0.999，不能据此回滚。
+  rollback_success_threshold: 0.98
+  # 权重低于该值时目标桶样本主要来自原根失败回退，不参与回滚判定。
+  rollback_min_weight: 0.02
+  rollback_window_s: 3          # 最近 3s 累计判定，过滤单秒小样本抖动
+  # 启动宽限：探针与调度器刚上线时根视图可能短暂缺失，期间不自动切换。
+  startup_grace_s: 30
+  # 连续Ⅲ级确认周期数，过滤单周期健康毛刺（Demo 研判周期 1s）。
+  level3_confirm_cycles: 3
+  # 回滚判据只统计“路由到目标根”的查询；Demo 的 600 QPS 中约 15% 未命中缓存，
+  # 早期目标权重低，故样本门槛取 5，保证 S5 注入后 2s 内可判定。
+  min_samples_per_second: 5
+  recovery_health: 0.9
+  recovery_hold_s: 30
+  cooldown_s: 60
+  preheat:
+    # 预取速率需低于“用户负载 + 递归单核容量”的上限：高 QPS 用户流量下
+    # 大规模周期预热会让递归饱和，表现为可用率周期性跌落。1200 个热点
+    # 已覆盖 Zipf 头部流量，100 QPS 预取约 12s 完成，叠加影响减半。
+    top_n: 1200
+    qps: 100
+    period_s: 120
+    zipf_s: 1.1
+    hit_rate_threshold: 0.95
+
+recursive:
+  cache_size: 200000
+  upstream_timeout_s: 0.5
+  switch_query_timeout_s: 0.35   # 切换期单根超时，避免排队延迟误判
+  retries: 2
+  event_log_per_second: 5        # 高故障率下上游事件日志限流
+  health_window_s: 10
+  decision_timeout_ms: 300
+  default_priority: [self, union, intl]
+  sample_verify_interval_s: 2
+  initial_root: public
+
+loadgen:
+  target_ip: 127.0.0.21      # 默认直连 rec-agent；验证 Unbound 时改为 127.0.0.22
+  target_port: 53
+  source_ip: 127.0.0.51
+  # 4 vCPU 单 VM 上递归为单进程 asyncio，1000 QPS 叠加预热会饱和并出现
+  # 周期性超时；600 QPS 仍属高负载，可稳定满足用户可用率 ≥0.99 的验收口径。
+  qps: 600
+  warmup_s: 10               # 启动渐升，避免冷缓存穿透造成可用率毛刺
+  warmup_qps: 100
+  duration_s: 0              # 0 表示持续运行
+  cold_ratio: 0.15
+  top_n: 10000
+  zipf_s: 1.1
+  timeout_s: 1.5
+  window_s: 10.0
+
+federated:
+  feature_dim: 62
+  classes: 4
+  round_s: 15
+  # 探针按序号错开训练起始时刻；9 个探针 × 1.6s 约覆盖一个轮次，
+  # 避免同步训练瞬时占满 4 vCPU 造成负载成批超时。
+  stagger_s: 1.6
+  local_samples: 200
+  # 真实观测中 0 级样本占绝大多数，50 轮批量梯度下降不足以收敛；
+  # 150 轮在 600 样本规模下仍只需数十毫秒，不影响错峰训练。
+  epochs: 150
+  learning_rate: 0.05
+  l2: 0.001
+  min_samples: 20
+  fetch_s: 3                 # 递归侧拉取全局模型的周期
+  infer_confidence: 0.6      # 低于该置信度不采用模型定级
+
+mockroot:
+  # 序列号发布周期需大于发布延迟告警阈值（30s），否则冻结序列号后
+  # 延迟会在下一次标准更新时被重置，永远达不到告警阈值。
+  serial_interval_s: 45
+
+collector:
+  iface: lo
+  prefer_ebpf: true
+  window_s: 10.0
+  pair_timeout_s: 3.0
+  reference_url: http://127.0.0.21:18020/snapshot
+  reference_poll_s: 1.0
+
+scheduler:
+  load_poll_s: 1.0          # 轮询模拟根负载的周期
+  peer_timeout_s: 5.0       # 调度器心跳超时
+  evidence_crosscheck_s: 15 # 调度器之间交叉校验 Merkle 根的周期
+  max_events: 200
+
+evidence:
+  cycle_s: 10
+  backup_schedulers: 2
+  crosscheck_s: 15
+  max_records_per_cycle: 5000
+
+control:
+  udp_timeout_ms: 500
+  retries: 3
+  replay_window_s: 5
+  dedup_ttl_s: 30
+  key_epoch: 1
+
+dashboard:
+  refresh_s: 1
+  history_points: 1800

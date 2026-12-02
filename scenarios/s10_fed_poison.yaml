@@ -1,0 +1,91 @@
+# S10：联邦学习投毒防护
+# 验收点：干净验证集质量因子识别投毒模型；其聚合权重下降 ≥80%；
+#         加权全局准确率不低于等权平均，避免投毒模型等权稀释。
+id: S10
+name: 联邦学习投毒防护
+description: probe-9 翻转联邦训练标签，验证 FedAvg 的质量因子与信誉加权降权效果。
+timeout_s: 220
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+  - name: 等待第 2 轮干净聚合且 probe-19 参与
+    action: assert
+    timeout_s: 80
+    interval_s: 1.0
+    conditions:
+      - {source: scheduler:sched-1, path: fed.round, op: ge, value: 2}
+      - {source: scheduler:sched-1, path: "fed.participants[probe_id=19].included", op: eq, value: true}
+      - {source: scheduler:sched-1, path: "fed.participants[probe_id=19].weight_ratio", op: gt, value: 0}
+
+steps:
+  - name: 记录干净基线轮次
+    action: capture
+    source: scheduler:sched-1
+    path: fed.round
+    save_as: s10_round0
+
+  - name: 记录 probe-19 干净权重占比
+    action: capture
+    source: scheduler:sched-1
+    path: "fed.participants[probe_id=19].weight_ratio"
+    save_as: s10_baseline
+
+  - name: 开启 probe-9 联邦投毒
+    action: poison
+    probe_id: 19
+    enabled: true
+
+  - name: 确认投毒开关已生效
+    action: assert
+    source: probe_fed
+    path: "probes[probe=probe-9].poisoned"
+    op: eq
+    value: true
+    timeout_s: 8
+    interval_s: 0.5
+
+  - name: 投毒模型进入新一轮聚合且质量因子极低
+    action: assert
+    timeout_s: 95
+    interval_s: 1.0
+    conditions:
+      - {source: scheduler:sched-1, path: fed.round, op: gt, value_from: s10_round0}
+      - {source: scheduler:sched-1, path: "fed.participants[probe_id=19].poisoned", op: eq, value: true}
+      - {source: scheduler:sched-1, path: "fed.participants[probe_id=19].quality", op: le, value: 0.10}
+
+  - name: 投毒节点聚合权重下降至少 80%
+    action: assert_reduction
+    source: scheduler:sched-1
+    path: "fed.participants[probe_id=19].weight_ratio"
+    baseline_var: s10_baseline
+    min_reduction_pct: 80
+    timeout_s: 60
+    interval_s: 1.0
+
+  - name: 加权全局准确率不低于等权平均
+    action: assert
+    timeout_s: 30
+    interval_s: 1.0
+    conditions:
+      - {source: scheduler:sched-1, path: fed.validation.accuracy, op: ge, value: 0.80}
+      - {source: scheduler:sched-1, path: fed.validation.accuracy, op: ge, value_path: fed.validation.equal_weight_accuracy}
+
+  - name: 生成场景标记
+    action: report
+    text: S10 联邦学习投毒防护通过
+
+teardown:
+  - name: 关闭投毒开关
+    action: poison
+    probe_id: 19
+    enabled: false

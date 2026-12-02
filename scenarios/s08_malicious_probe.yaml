@@ -1,0 +1,72 @@
+# S8：恶意探针与信誉降权
+# 验收点：单探针伪造告警不能形成共识；信誉分降至 0.2 以下；不触发切换。
+id: S8
+name: 恶意探针信誉降权
+description: probe-9 连续伪造 public 告警，验证同区域 3 节点确认门槛、FP 结算与不误切换。
+timeout_s: 220
+
+setup:
+  - name: 等待核心组件就绪
+    action: assert
+    timeout_s: 75
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.online, op: eq, value: true}
+      - {source: dashboard, path: schedulers.alive, op: ge, value: 5}
+      - {source: dashboard, path: probes.count, op: eq, value: 9}
+      - {source: dashboard, path: loadgen.running, op: eq, value: true}
+      - {source: dashboard, path: "roots[key=public].health", op: gt, value: 0.8}
+
+  - name: 记录确认事件基线
+    action: capture
+    source: scheduler:sched-1
+    path: event_stats.confirmed
+    save_as: s8_confirmed
+
+  - name: 初始无切换
+    action: assert
+    source: dashboard
+    path: recursive.switch.state
+    op: eq
+    value: 0
+    timeout_s: 10
+
+steps:
+  - name: probe-9 伪造 public Ⅲ级告警 25s
+    action: malicious
+    probe_id: 19
+    target: public
+    level: 3
+    interval_s: 0.5
+    duration_s: 25.0
+    bucket_s: 5
+
+  - name: 单探针报告不形成 3 节点确认
+    action: assert
+    timeout_s: 20
+    interval_s: 1.0
+    conditions:
+      - {source: scheduler:sched-1, path: event_stats.confirmed, op: eq, value_from: s8_confirmed}
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 0}
+
+  - name: 等待验证窗口结算并降权至 0.2 以下
+    action: assert
+    source: scheduler:sched-1
+    path: "reputation[19].score"
+    op: lt
+    value: 0.2
+    timeout_s: 90
+    interval_s: 1.0
+
+  - name: 信誉降权后仍不触发切换
+    action: assert
+    timeout_s: 15
+    interval_s: 0.5
+    conditions:
+      - {source: dashboard, path: recursive.switch.state, op: eq, value: 0}
+      - {source: dashboard, path: recursive.judge.level, op: le, value: 2}
+      - {source: scheduler:sched-1, path: "reputation[19].trusted", op: eq, value: false}
+
+  - name: 生成场景标记
+    action: report
+    text: S8 恶意探针信誉降权通过
