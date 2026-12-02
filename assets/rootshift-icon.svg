@@ -53,15 +53,15 @@
 
     <!-- 双弧光晕 -->
     <g filter="url(#rs-glow)" opacity="0.30" fill="none" stroke-linecap="butt">
-      <path d="M126.67 343.23 A156 156 0 0 1 368.22 147.63" stroke="#22D3EE" stroke-width="46"/>
-      <path d="M385.33 168.77 A156 156 0 0 1 143.78 364.37" stroke="#F59E0B" stroke-width="46"/>
+      <path d="M126.67 343.23 A156 156 0 0 1 345.48 128.21" stroke="#22D3EE" stroke-width="46"/>
+      <path d="M385.33 168.77 A156 156 0 0 1 166.52 383.79" stroke="#F59E0B" stroke-width="46"/>
       <polygon points="370.30,149.79 329.52,136.35 358.29,108.56" fill="#22D3EE" stroke="none"/>
       <polygon points="141.70,362.21 182.48,375.65 153.71,403.44" fill="#F59E0B" stroke="none"/>
     </g>
 
     <!-- 切换/回滚双弧：青色箭头指向琥珀色弧，琥珀色箭头指回青色弧 -->
-    <path d="M126.67 343.23 A156 156 0 0 1 368.22 147.63" fill="none" stroke="url(#rs-cyan)" stroke-width="25" stroke-linecap="butt"/>
-    <path d="M385.33 168.77 A156 156 0 0 1 143.78 364.37" fill="none" stroke="url(#rs-amber)" stroke-width="25" stroke-linecap="butt"/>
+    <path d="M126.67 343.23 A156 156 0 0 1 345.48 128.21" fill="none" stroke="url(#rs-cyan)" stroke-width="25" stroke-linecap="butt"/>
+    <path d="M385.33 168.77 A156 156 0 0 1 166.52 383.79" fill="none" stroke="url(#rs-amber)" stroke-width="25" stroke-linecap="butt"/>
     <polygon points="370.30,149.79 329.52,136.35 358.29,108.56" fill="#22D3EE"/>
     <polygon points="141.70,362.21 182.48,375.65 153.71,403.44" fill="#F59E0B"/>
 
