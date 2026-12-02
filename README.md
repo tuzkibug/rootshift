@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/rootshift-icon.svg" width="112" alt="RootShift 图标">
+</p>
+
 # RootShift
 
 DNS 根服务多智能体监测与自主切换 Demo
@@ -151,6 +155,7 @@ rootshift/
 ├── README.md
 ├── LICENSE
 ├── Makefile
+├── assets/          # 项目图标与品牌资源
 ├── config/          # nodes.yaml / demo.yaml / standard.yaml / keys.example.yaml / unbound.conf
 ├── proto/           # agent.proto
 ├── scenarios/       # S0～S10 场景 YAML 与 runner.py
