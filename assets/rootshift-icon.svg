@@ -55,15 +55,15 @@
     <g filter="url(#rs-glow)" opacity="0.30" fill="none" stroke-linecap="butt">
       <path d="M126.67 343.23 A156 156 0 0 1 345.48 128.21" stroke="#22D3EE" stroke-width="46"/>
       <path d="M385.33 168.77 A156 156 0 0 1 166.52 383.79" stroke="#F59E0B" stroke-width="46"/>
-      <polygon points="370.30,149.79 329.52,136.35 358.29,108.56" fill="#22D3EE" stroke="none"/>
-      <polygon points="141.70,362.21 182.48,375.65 153.71,403.44" fill="#F59E0B" stroke="none"/>
+      <polygon points="376.61,150.01 334.01,144.60 356.95,111.83" fill="#22D3EE" stroke="none"/>
+      <polygon points="135.39,361.99 177.99,367.40 155.05,400.17" fill="#F59E0B" stroke="none"/>
     </g>
 
     <!-- 切换/回滚双弧：青色箭头指向琥珀色弧，琥珀色箭头指回青色弧 -->
     <path d="M126.67 343.23 A156 156 0 0 1 345.48 128.21" fill="none" stroke="url(#rs-cyan)" stroke-width="25" stroke-linecap="butt"/>
     <path d="M385.33 168.77 A156 156 0 0 1 166.52 383.79" fill="none" stroke="url(#rs-amber)" stroke-width="25" stroke-linecap="butt"/>
-    <polygon points="370.30,149.79 329.52,136.35 358.29,108.56" fill="#22D3EE"/>
-    <polygon points="141.70,362.21 182.48,375.65 153.71,403.44" fill="#F59E0B"/>
+    <polygon points="376.61,150.01 334.01,144.60 356.95,111.83" fill="#22D3EE"/>
+    <polygon points="135.39,361.99 177.99,367.40 155.05,400.17" fill="#F59E0B"/>
 
     <!-- 根节点：三枚青色探针分支 + 琥珀色基点 -->
     <path d="M256 336.64 L256 262.72 M256 262.72 L192.64 199.36 M256 262.72 L256 175.60 M256 262.72 L319.36 199.36"
